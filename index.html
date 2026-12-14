@@ -558,6 +558,7 @@
                     <i class="fa-regular fa-images mr-2 text-blue-900"></i> Ver Álbum Completo (<span id="album-count-badge">0</span>)
                 </button>
             </div>
+            <p id="upload-hint" class="text-[0.68rem] text-blue-800 mt-2 leading-snug">Puedes elegir varias fotos y videos a la vez.</p>
             <p id="upload-status" class="text-xs font-bold mt-3 hidden transition-all"></p>
         </div>
 
@@ -1520,7 +1521,6 @@
         if (!input.files || !input.files.length || subiendoAlbum) return;
 
         const archivos = Array.from(input.files);
-        input.value = "";
         const status = document.getElementById('upload-status');
         const label = document.getElementById('upload-btn-label');
         const mostrar = txt => { status.innerText = txt; status.className = "text-xs font-bold mt-3 text-blue-900 block"; };
@@ -1553,6 +1553,7 @@
             }
         } finally {
             subiendoAlbum = false;
+            input.value = "";
             label.classList.remove('pointer-events-none', 'opacity-60');
             window.removeEventListener('beforeunload', salirAviso);
         }
@@ -1670,6 +1671,15 @@
         irAlAlbumAlAbrir = urlParams.get('album') === '1' || window.location.hash === '#album';
         const cajaMsgAlbum = document.getElementById('album-msg');
         if (cajaMsgAlbum) cajaMsgAlbum.value = obtenerMensajeAlbum();
+
+        // En iPhone/iPad la selección múltiple puede quedarse trabada: ahí se sube de una en una
+        const esIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        if (esIOS) {
+            const inputAlbum = document.getElementById('foto-upload');
+            if (inputAlbum) inputAlbum.removeAttribute('multiple');
+            const pista = document.getElementById('upload-hint');
+            if (pista) pista.innerText = 'En iPhone se sube una foto o video a la vez: al terminar, toca el botón otra vez para agregar otra.';
+        }
         const paramTitulo = urlParams.get('titulo');
 
         if (paramP) {
