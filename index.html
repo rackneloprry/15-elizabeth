@@ -562,6 +562,7 @@
             <button type="button" onclick="enviarFotosPorWhatsApp()" class="mt-2.5 w-full bg-white text-blue-900 border border-green-500 font-bold text-xs px-5 py-2.5 rounded-full inline-flex items-center justify-center shadow-sm hover:bg-green-50 transition cursor-pointer">
                 <i class="fa-brands fa-whatsapp text-green-500 text-base mr-2"></i> ¿No se suben? Envíalas por WhatsApp
             </button>
+            <p class="text-[0.68rem] text-blue-800 mt-1.5">O mándalas directo al WhatsApp <b>7703-2658</b>.</p>
             <p id="upload-status" class="text-xs font-bold mt-3 hidden transition-all"></p>
         </div>
 
@@ -737,8 +738,18 @@
     function enviarFotosPorWhatsApp() {
         const quien = invitadoActual && invitadoActual.titulo ? ` Soy *${invitadoActual.titulo}*.` : '';
         const msj = `¡Hola!${quien} Te envío mis fotos y videos de los *15 Años de Elizabeth* para el Álbum en Vivo 📸💙`;
-        // wa.me es el enlace oficial: Android/iPhone abren directo el chat en la app de WhatsApp
-        window.location.href = `https://wa.me/${NUMERO_WHATSAPP_RECEPCION}?text=${encodeURIComponent(msj)}`;
+        const texto = encodeURIComponent(msj);
+        // Primero intenta abrir la app de WhatsApp directo en el chat; si no se abre, usa el enlace web oficial
+        let seAbrio = false;
+        const alSalir = () => { if (document.hidden) seAbrio = true; };
+        document.addEventListener('visibilitychange', alSalir);
+        window.location.href = `whatsapp://send?phone=${NUMERO_WHATSAPP_RECEPCION}&text=${texto}`;
+        setTimeout(() => {
+            document.removeEventListener('visibilitychange', alSalir);
+            if (!seAbrio && !document.hidden) {
+                window.location.href = `https://wa.me/${NUMERO_WHATSAPP_RECEPCION}?text=${texto}`;
+            }
+        }, 1500);
     }
 
     function enviarConfirmacionWhatsApp() {
