@@ -559,7 +559,7 @@
                 </button>
             </div>
             <p id="upload-hint" class="text-[0.68rem] text-blue-800 mt-2 leading-snug">Puedes elegir varias fotos y videos a la vez.</p>
-            <a href="https://wa.me/50377032658" target="_blank" rel="noopener" class="mt-2.5 w-full bg-white text-blue-900 border border-green-500 font-bold text-xs px-5 py-2.5 rounded-full inline-flex items-center justify-center shadow-sm hover:bg-green-50 transition cursor-pointer">
+            <a id="btn-wa-fotos" href="https://wa.me/50377032658" target="_blank" rel="noopener" class="mt-2.5 w-full bg-white text-blue-900 border border-green-500 font-bold text-xs px-5 py-2.5 rounded-full inline-flex items-center justify-center shadow-sm hover:bg-green-50 transition cursor-pointer">
                 <i class="fa-brands fa-whatsapp text-green-500 text-base mr-2"></i> ¿No se suben? Envíalas por WhatsApp
             </a>
             <p class="text-[0.68rem] text-blue-800 mt-1.5">O mándalas directo al WhatsApp <b>7703-2658</b>.</p>
@@ -1695,6 +1695,17 @@
         irAlAlbumAlAbrir = urlParams.get('album') === '1' || window.location.hash === '#album';
         const cajaMsgAlbum = document.getElementById('album-msg');
         if (cajaMsgAlbum) cajaMsgAlbum.value = obtenerMensajeAlbum();
+
+        // Android: si la página se abrió dentro de otra app (por ejemplo desde un enlace en WhatsApp),
+        // wa.me puede terminar en la pantalla "Enviar a…". Con un intent se abre directo el chat con el número.
+        if (/Android/i.test(navigator.userAgent)) {
+            const btnWa = document.getElementById('btn-wa-fotos');
+            if (btnWa) {
+                const respaldo = encodeURIComponent('https://wa.me/' + NUMERO_WHATSAPP_RECEPCION);
+                btnWa.href = `intent://send/${NUMERO_WHATSAPP_RECEPCION}#Intent;scheme=smsto;package=com.whatsapp;action=android.intent.action.SENDTO;S.browser_fallback_url=${respaldo};end`;
+                btnWa.removeAttribute('target');
+            }
+        }
 
         // En iPhone/iPad: después de tocar ✓ el sistema prepara (convierte) las fotos y videos
         // antes de entregarlos a la página, y puede tardar. Se explica para que la gente espere.
