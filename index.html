@@ -1614,7 +1614,9 @@
                 reject(new Error('Drive respondió ' + xhr.status));
             };
             xhr.onerror = () => reject(new Error('Sin conexión'));
-            xhr.send(parte);
+            // Safari 26.5 en iPhone puede enviar vacío un archivo elegido si se manda directo;
+            // por eso se lee primero la parte en memoria y se envían sus bytes.
+            parte.arrayBuffer().then(bytes => xhr.send(bytes)).catch(() => reject(new Error('No se pudo leer el archivo')));
         });
     }
 
