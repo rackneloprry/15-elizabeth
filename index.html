@@ -550,9 +550,9 @@
 
             <!-- Botones para Subir Foto al Drive y Ver Álbum Completo -->
             <div class="flex flex-col space-y-2.5 mt-2">
-                <input type="file" id="foto-upload" accept="image/*,video/*" class="hidden" onchange="subirFotoDrive()">
+                <input type="file" id="foto-upload" accept="image/*,video/*" multiple class="hidden" onchange="subirFotoDrive()">
                 <label id="upload-btn-label" for="foto-upload" class="bg-blue-900 text-white font-bold text-xs px-5 py-3 rounded-full inline-flex items-center justify-center shadow-md hover:bg-blue-800 transition cursor-pointer">
-                    <i class="fa-solid fa-cloud-arrow-up mr-2 text-white text-base"></i> Tomar / Subir Foto o Video al Álbum
+                    <i class="fa-solid fa-cloud-arrow-up mr-2 text-white text-base"></i> Tomar / Subir Fotos o Videos al Álbum
                 </label>
                 <button type="button" onclick="abrirGaleriaCompleta()" class="bg-white text-blue-900 border border-blue-300 font-bold text-xs px-5 py-2.5 rounded-full inline-flex items-center justify-center shadow-sm hover:bg-blue-50 transition cursor-pointer">
                     <i class="fa-regular fa-images mr-2 text-blue-900"></i> Ver Álbum Completo (<span id="album-count-badge">0</span>)
@@ -1512,51 +1512,78 @@
         });
     }
 
+    // Sube una o varias fotos y videos, uno tras otro
+    let subiendoAlbum = false;
+
     async function subirFotoDrive() {
         const input = document.getElementById('foto-upload');
-        if (!input.files || !input.files[0]) return;
+        if (!input.files || !input.files.length || subiendoAlbum) return;
 
-        const file = input.files[0];
+        const archivos = Array.from(input.files);
+        input.value = "";
         const status = document.getElementById('upload-status');
+        const label = document.getElementById('upload-btn-label');
+        const mostrar = txt => { status.innerText = txt; status.className = "text-xs font-bold mt-3 text-blue-900 block"; };
+        const total = archivos.length;
+        let listos = 0, fallidos = 0;
 
-        if (file.type && file.type.indexOf('video/') === 0) {
-            return subirVideoDrive(file, input, status);
-        }
-
-        status.innerText = "Guardando foto en Google Drive... ⏳";
-        status.className = "text-xs font-bold mt-3 text-blue-900 block";
+        subiendoAlbum = true;
+        label.classList.add('pointer-events-none', 'opacity-60');
+        const salirAviso = e => { e.preventDefault(); e.returnValue = ''; };
+        window.addEventListener('beforeunload', salirAviso);
 
         try {
-            const optimizada = await comprimirImagen(file);
-
-            const response = await fetch(SCRIPT_URL, {
-                method: 'POST',
-                redirect: 'follow',
-                headers: { "Content-Type": "text/plain;charset=utf-8" },
-                body: JSON.stringify({
-                    action: 'upload',
-                    fileName: optimizada.fileName,
-                    mimeType: optimizada.mimeType,
-                    base64: optimizada.base64
-                })
-            });
-
-            const result = await response.json();
-
-            if (result && result.success === false) {
-                throw new Error(result.error || "Error en Drive");
+            for (let i = 0; i < total; i++) {
+                const file = archivos[i];
+                const prefijo = total > 1 ? `(${i + 1} de ${total}) ` : '';
+                const esVideo = file.type && file.type.indexOf('video/') === 0;
+                try {
+                    if (esVideo) {
+                        await subirUnVideo(file, mostrar, prefijo);
+                    } else {
+                        mostrar(`${prefijo}Guardando foto en el álbum... ⏳`);
+                        await subirUnaFoto(file);
+                    }
+                    listos++;
+                } catch (e) {
+                    fallidos++;
+                }
+                // Refresca el álbum cada pocos archivos para que se vean llegar
+                if ((i + 1) % 3 === 0 && i + 1 < total) cargarGaleria();
             }
-
-            status.innerText = "¡Foto guardada en el álbum para todos los invitados!";
-            status.className = "text-xs font-bold mt-3 text-blue-900 block";
-            input.value = "";
-
-            await cargarGaleria();
-            setTimeout(() => { status.classList.add('hidden'); }, 4000);
-        } catch (e) {
-            status.innerText = "Error al guardar en Drive. Verifica haber publicado la 'Nueva versión' en Apps Script.";
-            status.className = "text-xs font-bold mt-3 text-blue-900 block";
+        } finally {
+            subiendoAlbum = false;
+            label.classList.remove('pointer-events-none', 'opacity-60');
+            window.removeEventListener('beforeunload', salirAviso);
         }
+
+        await cargarGaleria();
+        if (fallidos === 0) {
+            mostrar(total > 1 ? `¡Listo! Se guardaron ${listos} archivos en el álbum. 💙` : "¡Guardado en el álbum para todos los invitados! 💙");
+            setTimeout(() => { status.classList.add('hidden'); }, 6000);
+        } else if (listos > 0) {
+            mostrar(`Se guardaron ${listos} de ${total}. ${fallidos} no se pudieron subir; revisa tu señal e inténtalo de nuevo con esos.`);
+        } else {
+            mostrar("No se pudo subir. Revisa tu señal e intenta de nuevo.");
+        }
+    }
+
+    async function subirUnaFoto(file) {
+        const optimizada = await comprimirImagen(file);
+        const response = await fetch(SCRIPT_URL, {
+            method: 'POST',
+            redirect: 'follow',
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+                action: 'upload',
+                fileName: optimizada.fileName,
+                mimeType: optimizada.mimeType,
+                base64: optimizada.base64
+            })
+        });
+        const result = await response.json();
+        if (!result || result.success === false) throw new Error((result && result.error) || "Error en Drive");
+        return result;
     }
 
     // Sube un video por partes directo a Google Drive (sirve para videos largos)
@@ -1590,70 +1617,45 @@
         });
     }
 
-    async function subirVideoDrive(file, input, status) {
-        const label = document.getElementById('upload-btn-label');
-        const mostrar = txt => { status.innerText = txt; status.className = "text-xs font-bold mt-3 text-blue-900 block"; };
+    async function subirUnVideo(file, mostrar, prefijo) {
         const mb = n => (n / 1048576).toFixed(1);
-        let salirAviso = null;
+        if (file.size > 2 * 1024 * 1024 * 1024) throw new Error('El video pesa más de 2 GB');
 
-        if (file.size > 2 * 1024 * 1024 * 1024) {
-            mostrar("El video pesa más de 2 GB. Recórtalo un poco e intenta de nuevo.");
-            input.value = "";
-            return;
+        mostrar(`${prefijo}Preparando la subida del video... ⏳`);
+        const ext = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
+        const inicio = await llamarScript({
+            action: 'startVideoUpload',
+            fileName: "15Eli_VID_" + Date.now() + "." + ext,
+            mimeType: file.type,
+            size: file.size,
+            origin: window.location.origin
+        });
+
+        const PARTE = 8 * 1024 * 1024; // múltiplo de 256 KB, como pide Drive
+        let enviado = 0;
+        let resultado = null;
+        while (enviado < file.size) {
+            const fin = Math.min(enviado + PARTE, file.size);
+            const parte = file.slice(enviado, fin);
+            let intentos = 0;
+            while (true) {
+                try {
+                    resultado = await enviarParte(inicio.uploadUrl, parte, enviado, file.size, bytes => {
+                        const pct = Math.min(99, Math.floor(bytes / file.size * 100));
+                        mostrar(`${prefijo}Subiendo video... ${pct}% (${mb(bytes)} de ${mb(file.size)} MB). No cierres esta página.`);
+                    });
+                    break;
+                } catch (err) {
+                    if (++intentos >= 4) throw err;
+                    mostrar(`${prefijo}Se cortó la señal, reintentando... ⏳`);
+                    await new Promise(r => setTimeout(r, 2000 * intentos));
+                }
+            }
+            enviado = fin;
         }
 
-        try {
-            label.classList.add('pointer-events-none', 'opacity-60');
-            salirAviso = e => { e.preventDefault(); e.returnValue = ''; };
-            window.addEventListener('beforeunload', salirAviso);
-
-            mostrar("Preparando la subida del video... ⏳");
-            const ext = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
-            const inicio = await llamarScript({
-                action: 'startVideoUpload',
-                fileName: "15Eli_VID_" + Date.now() + "." + ext,
-                mimeType: file.type,
-                size: file.size,
-                origin: window.location.origin
-            });
-
-            const PARTE = 8 * 1024 * 1024; // múltiplo de 256 KB, como pide Drive
-            let enviado = 0;
-            let resultado = null;
-            while (enviado < file.size) {
-                const fin = Math.min(enviado + PARTE, file.size);
-                const parte = file.slice(enviado, fin);
-                let intentos = 0;
-                while (true) {
-                    try {
-                        resultado = await enviarParte(inicio.uploadUrl, parte, enviado, file.size, bytes => {
-                            const pct = Math.min(99, Math.floor(bytes / file.size * 100));
-                            mostrar(`Subiendo video... ${pct}% (${mb(bytes)} de ${mb(file.size)} MB). No cierres esta página.`);
-                        });
-                        break;
-                    } catch (err) {
-                        if (++intentos >= 4) throw err;
-                        mostrar("Se cortó la señal, reintentando... ⏳");
-                        await new Promise(r => setTimeout(r, 2000 * intentos));
-                    }
-                }
-                enviado = fin;
-            }
-
-            if (resultado && resultado.id) {
-                await llamarScript({ action: 'finishVideoUpload', fileId: resultado.id });
-            }
-
-            mostrar("¡Video guardado en el álbum! La vista previa puede tardar unos minutos en aparecer.");
-            input.value = "";
-            await cargarGaleria();
-            setTimeout(() => { status.classList.add('hidden'); }, 6000);
-        } catch (e) {
-            mostrar("No se pudo subir el video. Revisa tu señal e intenta de nuevo.");
-            input.value = "";
-        } finally {
-            label.classList.remove('pointer-events-none', 'opacity-60');
-            if (salirAviso) window.removeEventListener('beforeunload', salirAviso);
+        if (resultado && resultado.id) {
+            await llamarScript({ action: 'finishVideoUpload', fileId: resultado.id });
         }
     }
 
