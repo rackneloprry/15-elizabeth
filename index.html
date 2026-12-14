@@ -140,6 +140,7 @@
     <div id="lightbox-modal" onclick="cerrarLightbox()" class="hidden fixed inset-0 bg-blue-950/95 z-[120] flex flex-col items-center justify-center p-4">
         <button onclick="cerrarLightbox()" class="absolute top-4 right-5 text-white text-3xl font-bold">&times;</button>
         <img id="lightbox-img" src="" referrerpolicy="no-referrer" class="max-w-full max-h-[82vh] rounded-xl border-2 border-white shadow-2xl object-contain">
+        <iframe id="lightbox-video" src="" allow="autoplay; fullscreen" allowfullscreen class="hidden w-full max-w-3xl aspect-video rounded-xl border-2 border-white shadow-2xl bg-black"></iframe>
         <p class="text-white text-xs mt-3 opacity-80">Toca en cualquier parte para cerrar</p>
     </div>
 
@@ -513,7 +514,7 @@
             <i class="fa-solid fa-camera-retro text-3xl text-blue-900 mb-1"></i>
             <h3 class="font-script text-4xl text-blue-900 mb-1">Álbum en Vivo</h3>
             <p class="text-xs text-blue-900 mb-3 font-semibold leading-relaxed">
-                ¡Comparte tus fotos de la celebración! Las últimas 6 fotos aparecen en este reel en tiempo real.
+                ¡Comparte tus fotos y videos de la celebración! Los últimos 6 aparecen en este reel en tiempo real.
             </p>
             
             <!-- Reel Deslizable de 6 Fotos -->
@@ -527,9 +528,9 @@
 
             <!-- Botones para Subir Foto al Drive y Ver Álbum Completo -->
             <div class="flex flex-col space-y-2.5 mt-2">
-                <input type="file" id="foto-upload" accept="image/*" class="hidden" onchange="subirFotoDrive()">
+                <input type="file" id="foto-upload" accept="image/*,video/*" class="hidden" onchange="subirFotoDrive()">
                 <label id="upload-btn-label" for="foto-upload" class="bg-blue-900 text-white font-bold text-xs px-5 py-3 rounded-full inline-flex items-center justify-center shadow-md hover:bg-blue-800 transition cursor-pointer">
-                    <i class="fa-solid fa-cloud-arrow-up mr-2 text-white text-base"></i> Tomar / Subir una Foto al Álbum
+                    <i class="fa-solid fa-cloud-arrow-up mr-2 text-white text-base"></i> Tomar / Subir Foto o Video al Álbum
                 </label>
                 <button type="button" onclick="abrirGaleriaCompleta()" class="bg-white text-blue-900 border border-blue-300 font-bold text-xs px-5 py-2.5 rounded-full inline-flex items-center justify-center shadow-sm hover:bg-blue-50 transition cursor-pointer">
                     <i class="fa-regular fa-images mr-2 text-blue-900"></i> Ver Álbum Completo (<span id="album-count-badge">0</span>)
@@ -610,6 +611,7 @@
     let invitadoActual = null;
     let toquesAdmin = 0, timerToques = null;
     let fotosRecibidasDrive = [];
+    let videosDrive = new Set(); // URLs (miniaturas) que son videos
     let galeriaActiva = localStorage.getItem('eli_gallery_active') !== 'false';
     let checkInsMap = JSON.parse(localStorage.getItem('eli_checkins_map') || "{}");
     let invitadosEliminados = JSON.parse(localStorage.getItem('eli_deleted_guests') || "[]");
@@ -1227,13 +1229,35 @@
     function abrirLightbox(url) {
         const modal = document.getElementById('lightbox-modal');
         const img = document.getElementById('lightbox-img');
-        img.src = url;
+        const vid = document.getElementById('lightbox-video');
+        if (videosDrive.has(url)) {
+            img.classList.add('hidden');
+            img.src = '';
+            vid.src = `https://drive.google.com/file/d/${extraerIdFoto(url)}/preview`;
+            vid.classList.remove('hidden');
+        } else {
+            vid.classList.add('hidden');
+            vid.src = '';
+            img.src = url;
+            img.classList.remove('hidden');
+        }
         modal.classList.remove('hidden');
     }
 
     function cerrarLightbox() {
         document.getElementById('lightbox-modal').classList.add('hidden');
+        const vid = document.getElementById('lightbox-video');
+        vid.src = '';
+        vid.classList.add('hidden');
     }
+
+    // Insignia de "play" encima de las miniaturas que son video
+    function marcaVideo(url) {
+        if (!videosDrive.has(url)) return '';
+        return '<span class="absolute inset-0 flex items-center justify-center pointer-events-none"><span class="bg-black/55 text-white w-12 h-12 rounded-full flex items-center justify-center shadow-lg"><i class="fa-solid fa-play text-lg ml-0.5"></i></span></span>';
+    }
+    // Drive tarda unos minutos en crear la miniatura de un video nuevo
+    const ERROR_MINIATURA = "this.onerror=null;this.removeAttribute('src');this.style.background='#172554';";
 
     function mostrarFotosEnReel() {
         const container = document.getElementById('gallery-container');
@@ -1254,7 +1278,8 @@
             const esFija = fijadas.includes(url);
             container.innerHTML += `
                 <div onclick="abrirLightbox('${url}')" class="relative w-52 h-64 flex-shrink-0 snap-center cursor-pointer">
-                    <img src="${url}" referrerpolicy="no-referrer" alt="Foto ${i + 1}" class="w-full h-full object-cover rounded-xl border-2 border-white shadow-md">
+                    <img src="${url}" referrerpolicy="no-referrer" onerror="${ERROR_MINIATURA}" alt="Foto ${i + 1}" class="w-full h-full object-cover rounded-xl border-2 border-white shadow-md">
+                    ${marcaVideo(url)}
                     ${esFija ? '<span class="absolute top-2 right-2 bg-blue-900 text-white text-[0.6rem] font-bold px-2 py-0.5 rounded-full shadow"><i class="fa-solid fa-thumbtack mr-1 text-white"></i>Destacada</span>' : ''}
                 </div>`;
         });
@@ -1273,8 +1298,9 @@
         grid.innerHTML = "";
         fotosRecibidasDrive.forEach((url, idx) => {
             grid.innerHTML += `
-                <div onclick="abrirLightbox('${url}')" class="cursor-pointer block overflow-hidden rounded-xl border border-blue-200 shadow-sm">
-                    <img src="${url}" referrerpolicy="no-referrer" alt="Foto ${idx + 1}" class="w-full h-40 object-cover hover:scale-105 transition">
+                <div onclick="abrirLightbox('${url}')" class="relative cursor-pointer block overflow-hidden rounded-xl border border-blue-200 shadow-sm">
+                    <img src="${url}" referrerpolicy="no-referrer" onerror="${ERROR_MINIATURA}" alt="Foto ${idx + 1}" class="w-full h-40 object-cover hover:scale-105 transition">
+                    ${marcaVideo(url)}
                 </div>`;
         });
     }
@@ -1315,6 +1341,11 @@
 
             const lista = Array.isArray(data) ? data : (data.urls || (Array.isArray(data.photos) ? data.photos.map(p => p.url) : []));
             fotosRecibidasDrive = lista.map(optimizarUrlDrive);
+            videosDrive = new Set(
+                (Array.isArray(data.items) ? data.items : [])
+                    .filter(it => it && it.type === 'video')
+                    .map(it => optimizarUrlDrive(it.url))
+            );
             mostrarFotosEnReel();
             renderizarAdminFotosFijadas();
         } catch (e) {
@@ -1361,6 +1392,10 @@
         const file = input.files[0];
         const status = document.getElementById('upload-status');
 
+        if (file.type && file.type.indexOf('video/') === 0) {
+            return subirVideoDrive(file, input, status);
+        }
+
         status.innerText = "Guardando foto en Google Drive... ⏳";
         status.className = "text-xs font-bold mt-3 text-blue-900 block";
 
@@ -1394,6 +1429,104 @@
         } catch (e) {
             status.innerText = "Error al guardar en Drive. Verifica haber publicado la 'Nueva versión' en Apps Script.";
             status.className = "text-xs font-bold mt-3 text-blue-900 block";
+        }
+    }
+
+    // Sube un video por partes directo a Google Drive (sirve para videos largos)
+    async function llamarScript(payload) {
+        const resp = await fetch(SCRIPT_URL, {
+            method: 'POST',
+            redirect: 'follow',
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify(payload)
+        });
+        const data = await resp.json();
+        if (!data || data.success === false) throw new Error((data && data.error) || 'Error en Apps Script');
+        return data;
+    }
+
+    function enviarParte(uploadUrl, parte, inicio, total, alProgresar) {
+        return new Promise((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open('PUT', uploadUrl);
+            xhr.setRequestHeader('Content-Range', `bytes ${inicio}-${inicio + parte.size - 1}/${total}`);
+            xhr.upload.onprogress = ev => { if (ev.lengthComputable) alProgresar(inicio + ev.loaded); };
+            xhr.onload = () => {
+                if (xhr.status === 308) return resolve(null);              // falta más
+                if (xhr.status === 200 || xhr.status === 201) {
+                    try { return resolve(JSON.parse(xhr.responseText)); } catch (e) { return resolve({}); }
+                }
+                reject(new Error('Drive respondió ' + xhr.status));
+            };
+            xhr.onerror = () => reject(new Error('Sin conexión'));
+            xhr.send(parte);
+        });
+    }
+
+    async function subirVideoDrive(file, input, status) {
+        const label = document.getElementById('upload-btn-label');
+        const mostrar = txt => { status.innerText = txt; status.className = "text-xs font-bold mt-3 text-blue-900 block"; };
+        const mb = n => (n / 1048576).toFixed(1);
+        let salirAviso = null;
+
+        if (file.size > 2 * 1024 * 1024 * 1024) {
+            mostrar("El video pesa más de 2 GB. Recórtalo un poco e intenta de nuevo.");
+            input.value = "";
+            return;
+        }
+
+        try {
+            label.classList.add('pointer-events-none', 'opacity-60');
+            salirAviso = e => { e.preventDefault(); e.returnValue = ''; };
+            window.addEventListener('beforeunload', salirAviso);
+
+            mostrar("Preparando la subida del video... ⏳");
+            const ext = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
+            const inicio = await llamarScript({
+                action: 'startVideoUpload',
+                fileName: "15Eli_VID_" + Date.now() + "." + ext,
+                mimeType: file.type,
+                size: file.size,
+                origin: window.location.origin
+            });
+
+            const PARTE = 8 * 1024 * 1024; // múltiplo de 256 KB, como pide Drive
+            let enviado = 0;
+            let resultado = null;
+            while (enviado < file.size) {
+                const fin = Math.min(enviado + PARTE, file.size);
+                const parte = file.slice(enviado, fin);
+                let intentos = 0;
+                while (true) {
+                    try {
+                        resultado = await enviarParte(inicio.uploadUrl, parte, enviado, file.size, bytes => {
+                            const pct = Math.min(99, Math.floor(bytes / file.size * 100));
+                            mostrar(`Subiendo video... ${pct}% (${mb(bytes)} de ${mb(file.size)} MB). No cierres esta página.`);
+                        });
+                        break;
+                    } catch (err) {
+                        if (++intentos >= 4) throw err;
+                        mostrar("Se cortó la señal, reintentando... ⏳");
+                        await new Promise(r => setTimeout(r, 2000 * intentos));
+                    }
+                }
+                enviado = fin;
+            }
+
+            if (resultado && resultado.id) {
+                await llamarScript({ action: 'finishVideoUpload', fileId: resultado.id });
+            }
+
+            mostrar("¡Video guardado en el álbum! La vista previa puede tardar unos minutos en aparecer.");
+            input.value = "";
+            await cargarGaleria();
+            setTimeout(() => { status.classList.add('hidden'); }, 6000);
+        } catch (e) {
+            mostrar("No se pudo subir el video. Revisa tu señal e intenta de nuevo.");
+            input.value = "";
+        } finally {
+            label.classList.remove('pointer-events-none', 'opacity-60');
+            if (salirAviso) window.removeEventListener('beforeunload', salirAviso);
         }
     }
 
