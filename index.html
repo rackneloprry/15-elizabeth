@@ -737,7 +737,8 @@
     function enviarFotosPorWhatsApp() {
         const quien = invitadoActual && invitadoActual.titulo ? ` Soy *${invitadoActual.titulo}*.` : '';
         const msj = `¡Hola!${quien} Te envío mis fotos y videos de los *15 Años de Elizabeth* para el Álbum en Vivo 📸💙`;
-        window.open(`https://api.whatsapp.com/send?phone=${NUMERO_WHATSAPP_RECEPCION}&text=${encodeURIComponent(msj)}`, '_blank');
+        // wa.me es el enlace oficial: Android/iPhone abren directo el chat en la app de WhatsApp
+        window.location.href = `https://wa.me/${NUMERO_WHATSAPP_RECEPCION}?text=${encodeURIComponent(msj)}`;
     }
 
     function enviarConfirmacionWhatsApp() {
