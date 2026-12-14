@@ -559,6 +559,9 @@
                 </button>
             </div>
             <p id="upload-hint" class="text-[0.68rem] text-blue-800 mt-2 leading-snug">Puedes elegir varias fotos y videos a la vez.</p>
+            <button type="button" onclick="enviarFotosPorWhatsApp()" class="mt-2.5 w-full bg-white text-blue-900 border border-green-500 font-bold text-xs px-5 py-2.5 rounded-full inline-flex items-center justify-center shadow-sm hover:bg-green-50 transition cursor-pointer">
+                <i class="fa-brands fa-whatsapp text-green-500 text-base mr-2"></i> ¿No se suben? Envíalas por WhatsApp
+            </button>
             <p id="upload-status" class="text-xs font-bold mt-3 hidden transition-all"></p>
         </div>
 
@@ -728,6 +731,13 @@
 
             qrDots.innerHTML += `<span class="w-2 h-2 rounded-full ${index === 0 ? 'bg-blue-900' : 'bg-blue-300'}"></span>`;
         });
+    }
+
+    // Alternativa para iPhone: el invitado manda sus fotos/videos por WhatsApp y luego se suben al álbum
+    function enviarFotosPorWhatsApp() {
+        const quien = invitadoActual && invitadoActual.titulo ? ` Soy *${invitadoActual.titulo}*.` : '';
+        const msj = `¡Hola!${quien} Te envío mis fotos y videos de los *15 Años de Elizabeth* para el Álbum en Vivo 📸💙`;
+        window.open(`https://api.whatsapp.com/send?phone=${NUMERO_WHATSAPP_RECEPCION}&text=${encodeURIComponent(msj)}`, '_blank');
     }
 
     function enviarConfirmacionWhatsApp() {
@@ -1679,7 +1689,7 @@
         const esIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         if (esIOS) {
             const pista = document.getElementById('upload-hint');
-            if (pista) pista.innerHTML = 'Puedes elegir varias a la vez: márcalas y toca <b>✓</b> arriba a la derecha. Si elegiste videos largos, el iPhone tarda un momento en prepararlos antes de empezar; espera sin cerrar. Para que sea más rápido, toca <b>Opciones</b> en el selector y elige <b>Actual</b>.';
+            if (pista) pista.innerHTML = 'Puedes elegir varias a la vez: márcalas y toca <b>✓</b> arriba a la derecha. Si elegiste videos largos, el iPhone tarda un momento en prepararlos antes de empezar; espera sin cerrar. Para que sea más rápido, toca <b>Opciones</b> en el selector y elige <b>Actual</b>. Si aun así no se suben, usa el botón de WhatsApp de abajo.';
             const etiqueta = document.getElementById('upload-btn-label');
             if (etiqueta) etiqueta.addEventListener('click', () => {
                 if (subiendoAlbum) return;
