@@ -1672,13 +1672,19 @@
         const cajaMsgAlbum = document.getElementById('album-msg');
         if (cajaMsgAlbum) cajaMsgAlbum.value = obtenerMensajeAlbum();
 
-        // En iPhone/iPad la selección múltiple puede quedarse trabada: ahí se sube de una en una
+        // En iPhone/iPad: después de tocar ✓ el sistema prepara (convierte) las fotos y videos
+        // antes de entregarlos a la página, y puede tardar. Se explica para que la gente espere.
         const esIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         if (esIOS) {
-            const inputAlbum = document.getElementById('foto-upload');
-            if (inputAlbum) inputAlbum.removeAttribute('multiple');
             const pista = document.getElementById('upload-hint');
-            if (pista) pista.innerText = 'En iPhone se sube una foto o video a la vez: al terminar, toca el botón otra vez para agregar otra.';
+            if (pista) pista.innerHTML = 'Puedes elegir varias a la vez: márcalas y toca <b>✓</b> arriba a la derecha. Si elegiste videos largos, el iPhone tarda un momento en prepararlos antes de empezar; espera sin cerrar. Para que sea más rápido, toca <b>Opciones</b> en el selector y elige <b>Actual</b>.';
+            const etiqueta = document.getElementById('upload-btn-label');
+            if (etiqueta) etiqueta.addEventListener('click', () => {
+                if (subiendoAlbum) return;
+                const st = document.getElementById('upload-status');
+                st.innerText = 'Marca tus fotos y videos y toca ✓. Luego espera unos segundos mientras el iPhone los prepara… ⏳';
+                st.className = "text-xs font-bold mt-3 text-blue-900 block";
+            });
         }
         const paramTitulo = urlParams.get('titulo');
 
