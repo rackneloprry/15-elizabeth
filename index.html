@@ -238,6 +238,21 @@
                 <input type="text" id="admin-base-url" class="w-full px-3 py-1.5 rounded border border-blue-300 text-xs font-mono bg-white text-blue-950" value="https://rackneloprry.github.io/15-elizabeth">
             </div>
 
+            <!-- INVITAR AL ÁLBUM EN VIVO (MENSAJE PERSONALIZADO) -->
+            <div class="mb-5 bg-blue-50/50 p-3.5 rounded-xl border border-blue-200 shadow-sm">
+                <p class="text-xs font-bold text-blue-900 mb-1 uppercase"><i class="fa-solid fa-camera-retro mr-1 text-blue-900"></i> Invitar al Álbum en Vivo:</p>
+                <p class="text-[0.68rem] text-blue-800 mb-2">Escribe tu mensaje. <b>{nombre}</b> se cambia por el nombre de cada invitado y <b>{enlace}</b> por su enlace directo al álbum. Envíalo con el botón <b>Álbum</b> de cada invitado en la lista de abajo.</p>
+                <textarea id="album-msg" rows="7" class="w-full mb-2 px-3 py-2 rounded border border-blue-200 text-xs leading-relaxed focus:outline-none focus:border-blue-800" oninput="guardarMensajeAlbum()"></textarea>
+                <div class="flex space-x-2">
+                    <button onclick="compartirAlbumGeneral()" class="w-full bg-blue-900 text-white text-xs font-bold py-2 rounded-lg hover:bg-blue-800 flex justify-center items-center">
+                        <i class="fa-brands fa-whatsapp text-green-400 text-base mr-1.5"></i> Compartir en grupo o estado
+                    </button>
+                    <button onclick="restaurarMensajeAlbum()" class="bg-blue-100 text-blue-900 border border-blue-300 text-xs font-bold px-3 py-2 rounded-lg hover:bg-blue-200" title="Volver al mensaje original">
+                        <i class="fa-solid fa-rotate-left text-blue-900"></i>
+                    </button>
+                </div>
+            </div>
+
             <!-- 3. CREAR NUEVO INVITADO Y ENVIAR POR WHATSAPP -->
             <div class="mb-5 bg-blue-50/50 p-3.5 rounded-xl border border-blue-200 shadow-sm">
                 <p class="text-xs font-bold text-blue-900 mb-2 uppercase"><i class="fa-solid fa-user-plus mr-1 text-blue-900"></i> Crear Nuevo Invitado:</p>
@@ -973,6 +988,9 @@
                             <button onclick="enviarSaaSPorId('${item.id}')" class="bg-blue-900 text-white font-bold px-2.5 py-1.5 rounded hover:bg-blue-800 flex items-center" title="Enviar">
                                 <i class="fa-brands fa-whatsapp text-green-400 mr-1 text-sm"></i> Enviar
                             </button>
+                            <button onclick="enviarAlbumPorId('${item.id}')" class="bg-white text-blue-900 border border-blue-300 font-bold px-2.5 py-1.5 rounded hover:bg-blue-50 flex items-center" title="Invitar al álbum">
+                                <i class="fa-solid fa-camera text-blue-900 mr-1"></i> Álbum
+                            </button>
                             <button onclick="eliminarInvitacionAdmin('${item.id}', '${tituloSafe}')" class="bg-white text-blue-900 border border-blue-200 font-bold px-2.5 py-1.5 rounded hover:bg-blue-50" title="Eliminar invitación">
                                 <i class="fa-solid fa-trash-can text-blue-900"></i>
                             </button>
@@ -1093,6 +1111,48 @@
 
         const msj = `¡Hola *${item.titulo}*!\n\nTienes una nueva invitación para los *15 Años de Elizabeth*.\nPor favor da clic en el enlace para responder:\n${linkFinal}`;
         window.open(item.telefono ? `https://api.whatsapp.com/send?phone=${item.telefono}&text=${encodeURIComponent(msj)}` : `https://api.whatsapp.com/send?text=${encodeURIComponent(msj)}`, '_blank');
+    }
+
+    // =========================================================================
+    // MENSAJE PERSONALIZADO PARA INVITAR AL ÁLBUM EN VIVO
+    // =========================================================================
+    const MENSAJE_ALBUM_DEFAULT = "¡Hola *{nombre}*! 📸✨\n\nGracias por ser parte de los *15 Años de Elizabeth*. Queremos guardar cada momento de esta noche, y tus fotos y videos hacen la diferencia.\n\nEntra al *Álbum en Vivo*, mira lo que ya se ha compartido y sube tus recuerdos favoritos. ¡No importa si son muchos! 💙\n\n👉 {enlace}";
+
+    function obtenerMensajeAlbum() {
+        try { return localStorage.getItem('eli_album_msg') || MENSAJE_ALBUM_DEFAULT; } catch (e) { return MENSAJE_ALBUM_DEFAULT; }
+    }
+    function guardarMensajeAlbum() {
+        try { localStorage.setItem('eli_album_msg', document.getElementById('album-msg').value); } catch (e) {}
+    }
+    function restaurarMensajeAlbum() {
+        document.getElementById('album-msg').value = MENSAJE_ALBUM_DEFAULT;
+        try { localStorage.removeItem('eli_album_msg'); } catch (e) {}
+    }
+    function armarMensajeAlbum(nombre, enlace) {
+        const plantilla = (document.getElementById('album-msg') || {}).value || obtenerMensajeAlbum();
+        let texto = plantilla.split('{nombre}').join(nombre).split('{enlace}').join(enlace);
+        if (plantilla.indexOf('{enlace}') === -1) texto += "\n\n" + enlace;
+        return texto;
+    }
+
+    async function enviarAlbumPorId(id) {
+        const todos = [...BASE_INVITADOS, ...invitadosExtra];
+        const item = todos.find(g => String(g.id) === String(id));
+        if (!item) return;
+        const baseUrl = document.getElementById('admin-base-url').value.trim().replace(/\/$/, "");
+        const token = item.esCustom
+            ? codificarToken({ t: item.titulo, i: item.invitados })
+            : codificarToken({ id: item.id });
+        const enlace = await enmascararUrl(`${baseUrl}/?p=${token}&album=1`);
+        const msj = armarMensajeAlbum(item.titulo, enlace);
+        window.open(item.telefono ? `https://api.whatsapp.com/send?phone=${item.telefono}&text=${encodeURIComponent(msj)}` : `https://api.whatsapp.com/send?text=${encodeURIComponent(msj)}`, '_blank');
+    }
+
+    async function compartirAlbumGeneral() {
+        const baseUrl = document.getElementById('admin-base-url').value.trim().replace(/\/$/, "");
+        const enlace = await enmascararUrl(`${baseUrl}/?album=1`);
+        const msj = armarMensajeAlbum('familia y amigos', enlace);
+        window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msj)}`, '_blank');
     }
 
     function construirCustomObj() {
@@ -1538,6 +1598,9 @@
 
         const urlParams = new URLSearchParams(window.location.search);
         const paramP = urlParams.get('p');
+        irAlAlbumAlAbrir = urlParams.get('album') === '1' || window.location.hash === '#album';
+        const cajaMsgAlbum = document.getElementById('album-msg');
+        if (cajaMsgAlbum) cajaMsgAlbum.value = obtenerMensajeAlbum();
         const paramTitulo = urlParams.get('titulo');
 
         if (paramP) {
@@ -1582,6 +1645,7 @@
     // LÓGICA DE AUDIO Y BOTÓN FLOTANTE
     // =========================================================================
     var isPlaying = false, isOpened = false, player = null;
+    var irAlAlbumAlAbrir = false;
 
     function cmdYT(f, a) {
         const i = document.getElementById('youtube-player');
@@ -1604,6 +1668,14 @@
         cmdYT('playVideo');
         document.getElementById('mute-icon-float').className = 'fa-solid fa-volume-high text-white';
         isPlaying = true;
+
+        // Si llegó desde el mensaje del álbum, lo lleva directo a las fotos y videos
+        if (irAlAlbumAlAbrir) {
+            setTimeout(() => {
+                const album = document.getElementById('galeria-en-vivo');
+                if (album && !album.classList.contains('hidden')) album.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 650);
+        }
     }
 
     function toggleMusica() {
